@@ -19,7 +19,6 @@ type Config struct {
 	ShutdownDelay time.Duration
 	Database      DatabaseConfig
 	Auth          AuthConfig
-	Email         EmailConfig
 	Captcha       CaptchaConfig
 	RateLimit     RateLimitConfig
 	S3            S3Config
@@ -31,20 +30,11 @@ type DatabaseConfig struct {
 }
 
 type AuthConfig struct {
-	AdminEmail      string
-	AdminPassword   string
-	SessionTTL      time.Duration
-	CookieSecure    bool
-	VerificationTTL time.Duration
-	MCPTokenTTL     time.Duration
-}
-
-type EmailConfig struct {
-	SMTPAddress   string
-	SMTPUsername  string
-	SMTPPassword  string
-	From          string
-	PublicBaseURL string
+	AdminNick     string
+	AdminPassword string
+	SessionTTL    time.Duration
+	CookieSecure  bool
+	MCPTokenTTL   time.Duration
 }
 
 type CaptchaConfig struct {
@@ -94,13 +84,9 @@ func Load() Config {
 			MaxConns: int32(max(envInt("DATABASE_MAX_CONNS", 20), 2)),
 		},
 		Auth: AuthConfig{
-			AdminEmail: os.Getenv("ADMIN_EMAIL"), AdminPassword: os.Getenv("ADMIN_PASSWORD"),
+			AdminNick: os.Getenv("ADMIN_NICK"), AdminPassword: os.Getenv("ADMIN_PASSWORD"),
 			SessionTTL: envDuration("SESSION_TTL", 7*24*time.Hour), CookieSecure: envBool("COOKIE_SECURE", false),
-			VerificationTTL: envDuration("EMAIL_VERIFICATION_TTL", time.Hour), MCPTokenTTL: envDuration("MCP_TOKEN_TTL", 90*24*time.Hour),
-		},
-		Email: EmailConfig{
-			SMTPAddress: os.Getenv("SMTP_ADDRESS"), SMTPUsername: os.Getenv("SMTP_USERNAME"), SMTPPassword: os.Getenv("SMTP_PASSWORD"),
-			From: envString("EMAIL_FROM", "Folio <no-reply@folio.local>"), PublicBaseURL: envString("PUBLIC_BASE_URL", "http://localhost:3001"),
+			MCPTokenTTL: envDuration("MCP_TOKEN_TTL", 90*24*time.Hour),
 		},
 		Captcha: CaptchaConfig{
 			SiteKey: os.Getenv("RECAPTCHA_SITE_KEY"), SecretKey: os.Getenv("RECAPTCHA_SECRET_KEY"),

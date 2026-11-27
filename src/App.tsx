@@ -201,7 +201,7 @@ function App({ user, onLogout }: { user: User; onLogout: () => Promise<void> }) 
         <div className="account-actions">
           <button className="mcp-button" onClick={() => setShowMCP(true)} title="MCP-доступ"><KeyRound size={16} /></button>
           {user.role === 'admin' && <button className="admin-button" onClick={() => setShowAdmin(true)} title="Управление шаблонами"><ShieldCheck size={16} /></button>}
-          <span className="account-email">{user.email}</span>
+          <span className="account-nickname" title={user.nickname}>{user.nickname}</span>
           <button className="logout-button" onClick={() => void onLogout()} title="Выйти"><LogOut size={16} /></button>
         </div>
         <button className="download-button header-download" onClick={generatePdf} disabled={isGenerating}>

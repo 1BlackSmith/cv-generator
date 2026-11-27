@@ -46,13 +46,6 @@ services:
       '
     restart: "no"
 
-  mailpit:
-    image: axllent/mailpit:latest
-    ports:
-      - "${MAILPIT_SMTP_PORT:-11025}:1025"
-      - "${MAILPIT_UI_PORT:-18025}:8025"
-    restart: unless-stopped
-
   app:
     build:
       context: .
@@ -62,15 +55,11 @@ services:
       PORT: 3001
       DATABASE_URL: postgres://${POSTGRES_USER:-folio}:${POSTGRES_PASSWORD:-folio_dev_password}@postgres:5432/${POSTGRES_DB:-folio}?sslmode=disable
       DATABASE_MAX_CONNS: ${DATABASE_MAX_CONNS:-30}
-      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@folio.local}
+      ADMIN_NICK: ${ADMIN_NICK:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change_me_admin_123}
       SESSION_TTL: ${SESSION_TTL:-168h}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
-      EMAIL_VERIFICATION_TTL: ${EMAIL_VERIFICATION_TTL:-1h}
       MCP_TOKEN_TTL: ${MCP_TOKEN_TTL:-2160h}
-      SMTP_ADDRESS: mailpit:1025
-      EMAIL_FROM: ${EMAIL_FROM:-Folio <no-reply@folio.local>}
-      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3001}
       RECAPTCHA_SITE_KEY: ${RECAPTCHA_SITE_KEY:-}
       RECAPTCHA_SECRET_KEY: ${RECAPTCHA_SECRET_KEY:-}
       RECAPTCHA_MIN_SCORE: ${RECAPTCHA_MIN_SCORE:-0.5}
@@ -101,8 +90,6 @@ services:
         condition: service_healthy
       minio-init:
         condition: service_completed_successfully
-      mailpit:
-        condition: service_started
     restart: unless-stopped
 
 volumes:

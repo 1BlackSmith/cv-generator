@@ -17,7 +17,6 @@ import (
 	"github.com/1BlackSmith/cv-generator/internal/auth"
 	"github.com/1BlackSmith/cv-generator/internal/captcha"
 	"github.com/1BlackSmith/cv-generator/internal/config"
-	"github.com/1BlackSmith/cv-generator/internal/email"
 	"github.com/1BlackSmith/cv-generator/internal/model"
 	"github.com/1BlackSmith/cv-generator/internal/ratelimit"
 	"github.com/1BlackSmith/cv-generator/internal/service"
@@ -33,15 +32,14 @@ type Handler struct {
 	auth         *auth.Service
 	templates    *templates.Service
 	captcha      *captcha.Verifier
-	email        *email.Sender
 	limiter      *ratelimit.Limiter
 	rateSettings config.RateLimitConfig
 	cookieSecure bool
 }
 
-func NewHandler(generator *service.Generator, authService *auth.Service, templateService *templates.Service, captchaVerifier *captcha.Verifier, emailSender *email.Sender, mcpHandler http.Handler, rateSettings config.RateLimitConfig, logger *slog.Logger, distDir string, cookieSecure bool) http.Handler {
+func NewHandler(generator *service.Generator, authService *auth.Service, templateService *templates.Service, captchaVerifier *captcha.Verifier, mcpHandler http.Handler, rateSettings config.RateLimitConfig, logger *slog.Logger, distDir string, cookieSecure bool) http.Handler {
 	handler := &Handler{
-		generator: generator, auth: authService, templates: templateService, captcha: captchaVerifier, email: emailSender,
+		generator: generator, auth: authService, templates: templateService, captcha: captchaVerifier,
 		limiter: ratelimit.New(20000), rateSettings: rateSettings, logger: logger, distDir: distDir, cookieSecure: cookieSecure,
 	}
 	mux := http.NewServeMux()
@@ -49,8 +47,6 @@ func NewHandler(generator *service.Generator, authService *auth.Service, templat
 	mux.HandleFunc("GET /api/config/public", handler.publicConfig)
 	mux.HandleFunc("POST /api/auth/register", handler.limitIP("register", rateSettings.AuthPer15Minutes, 15*time.Minute, handler.register))
 	mux.HandleFunc("POST /api/auth/login", handler.limitIP("login", rateSettings.AuthPer15Minutes, 15*time.Minute, handler.login))
-	mux.HandleFunc("POST /api/auth/email-verification/resend", handler.limitIP("resend", 10, time.Hour, handler.resendVerification))
-	mux.HandleFunc("POST /api/auth/email-verification/confirm", handler.limitIP("verify", 20, 15*time.Minute, handler.confirmEmail))
 	mux.HandleFunc("POST /api/auth/logout", handler.logout)
 	mux.HandleFunc("GET /api/auth/me", handler.me)
 	mux.HandleFunc("GET /api/mcp-tokens", handler.requireUser(handler.listMCPTokens))

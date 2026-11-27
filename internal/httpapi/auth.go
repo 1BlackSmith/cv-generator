@@ -17,7 +17,7 @@ const sessionCookie = "folio_session"
 type userContextKey struct{}
 
 type credentials struct {
-	Email          string `json:"email"`
+	Nickname       string `json:"nickname"`
 	Password       string `json:"password"`
 	RecaptchaToken string `json:"recaptchaToken"`
 }
@@ -30,26 +30,20 @@ func (h *Handler) register(response http.ResponseWriter, request *http.Request) 
 	if !h.verifyCaptcha(response, request, input.RecaptchaToken, "register") {
 		return
 	}
-	user, err := h.auth.Register(request.Context(), input.Email, input.Password)
-	if err != nil {
-		status := http.StatusBadRequest
-		if errors.Is(err, auth.ErrEmailExists) {
-			status = http.StatusConflict
-		}
-		writeJSON(response, status, map[string]string{"error": err.Error()})
-		return
+	user, session, err := h.auth.Register(request.Context(), input.Nickname, input.Password)
+	switch {
+	case err == nil:
+		h.writeUserSession(response, http.StatusCreated, user, session)
+	case errors.Is(err, auth.ErrNicknameExists):
+		writeJSON(response, http.StatusConflict, map[string]string{"error": "Этот ник уже занят"})
+	case errors.Is(err, auth.ErrInvalidNickname):
+		writeJSON(response, http.StatusBadRequest, map[string]string{"error": "Ник должен начинаться с буквы или цифры и содержать до 40 символов. Допустимы латиница, кириллица, цифры, точка, дефис и подчёркивание."})
+	case errors.Is(err, auth.ErrInvalidPassword):
+		writeJSON(response, http.StatusBadRequest, map[string]string{"error": "Пароль должен содержать не менее 8 и не более 72 байт"})
+	default:
+		h.logger.Error("register user", "error", err)
+		writeJSON(response, http.StatusInternalServerError, map[string]string{"error": "Не удалось создать аккаунт"})
 	}
-	token, err := h.auth.CreateVerificationToken(request.Context(), user.ID)
-	if err != nil {
-		h.handleError(response, request, err)
-		return
-	}
-	if err := h.email.SendVerification(request.Context(), user.Email, token); err != nil {
-		h.logger.Error("send verification email", "error", err)
-		writeJSON(response, http.StatusServiceUnavailable, map[string]string{"error": "Не удалось отправить письмо. Попробуйте повторить отправку позже"})
-		return
-	}
-	writeJSON(response, http.StatusAccepted, map[string]string{"message": "Письмо с подтверждением отправлено", "email": user.Email})
 }
 
 func (h *Handler) login(response http.ResponseWriter, request *http.Request) {
@@ -60,64 +54,23 @@ func (h *Handler) login(response http.ResponseWriter, request *http.Request) {
 	if !h.verifyCaptcha(response, request, input.RecaptchaToken, "login") {
 		return
 	}
-	user, err := h.auth.Authenticate(request.Context(), input.Email, input.Password)
+	user, err := h.auth.Authenticate(request.Context(), input.Nickname, input.Password)
 	if err != nil {
-		if errors.Is(err, auth.ErrEmailNotVerified) {
-			writeJSON(response, http.StatusForbidden, map[string]string{"error": "Сначала подтвердите email"})
-			return
+		if errors.Is(err, auth.ErrInvalidCredentials) {
+			writeJSON(response, http.StatusUnauthorized, map[string]string{"error": "Неверный ник или пароль"})
+		} else {
+			h.logger.Error("authenticate user", "error", err)
+			writeJSON(response, http.StatusInternalServerError, map[string]string{"error": "Не удалось войти"})
 		}
-		writeJSON(response, http.StatusUnauthorized, map[string]string{"error": "Неверный email или пароль"})
 		return
 	}
-	h.createUserSession(response, request, user)
-}
-
-func (h *Handler) resendVerification(response http.ResponseWriter, request *http.Request) {
-	input, ok := decodeCredentials(response, request)
-	if !ok {
-		return
-	}
-	if !h.verifyCaptcha(response, request, input.RecaptchaToken, "resend") {
-		return
-	}
-	user, found, err := h.auth.UnverifiedUser(request.Context(), input.Email)
+	session, err := h.auth.CreateSession(request.Context(), user.ID)
 	if err != nil {
-		h.handleError(response, request, err)
+		h.logger.Error("create session", "error", err)
+		writeJSON(response, http.StatusInternalServerError, map[string]string{"error": "Не удалось войти"})
 		return
 	}
-	if found {
-		token, tokenErr := h.auth.CreateVerificationToken(request.Context(), user.ID)
-		if tokenErr != nil {
-			h.handleError(response, request, tokenErr)
-			return
-		}
-		if sendErr := h.email.SendVerification(request.Context(), user.Email, token); sendErr != nil {
-			h.logger.Error("resend verification email", "error", sendErr)
-			writeJSON(response, http.StatusServiceUnavailable, map[string]string{"error": "Не удалось отправить письмо"})
-			return
-		}
-	}
-	writeJSON(response, http.StatusAccepted, map[string]string{"message": "Если аккаунт ожидает подтверждения, письмо отправлено"})
-}
-
-func (h *Handler) confirmEmail(response http.ResponseWriter, request *http.Request) {
-	request.Body = http.MaxBytesReader(response, request.Body, 4<<10)
-	var input struct {
-		Token string `json:"token"`
-	}
-	if err := json.NewDecoder(request.Body).Decode(&input); err != nil || input.Token == "" {
-		writeJSON(response, http.StatusBadRequest, map[string]string{"error": "Некорректная ссылка подтверждения"})
-		return
-	}
-	if err := h.auth.VerifyEmail(request.Context(), input.Token); err != nil {
-		if errors.Is(err, auth.ErrInvalidToken) {
-			writeJSON(response, http.StatusBadRequest, map[string]string{"error": "Ссылка недействительна или уже использована"})
-			return
-		}
-		h.handleError(response, request, err)
-		return
-	}
-	response.WriteHeader(http.StatusNoContent)
+	h.writeUserSession(response, http.StatusOK, user, session)
 }
 
 func (h *Handler) verifyCaptcha(response http.ResponseWriter, request *http.Request, token, action string) bool {
@@ -134,17 +87,12 @@ func (h *Handler) verifyCaptcha(response http.ResponseWriter, request *http.Requ
 	return false
 }
 
-func (h *Handler) createUserSession(response http.ResponseWriter, request *http.Request, user auth.User) {
-	token, expiresAt, err := h.auth.CreateSession(request.Context(), user.ID)
-	if err != nil {
-		h.handleError(response, request, err)
-		return
-	}
+func (h *Handler) writeUserSession(response http.ResponseWriter, status int, user auth.User, session auth.Session) {
 	http.SetCookie(response, &http.Cookie{
-		Name: sessionCookie, Value: token, Path: "/", HttpOnly: true, Secure: h.cookieSecure,
-		SameSite: http.SameSiteLaxMode, Expires: expiresAt, MaxAge: int(time.Until(expiresAt).Seconds()),
+		Name: sessionCookie, Value: session.Token, Path: "/", HttpOnly: true, Secure: h.cookieSecure,
+		SameSite: http.SameSiteLaxMode, Expires: session.ExpiresAt, MaxAge: int(time.Until(session.ExpiresAt).Seconds()),
 	})
-	writeJSON(response, http.StatusOK, map[string]any{"user": user})
+	writeJSON(response, status, map[string]any{"user": user})
 }
 
 func (h *Handler) logout(response http.ResponseWriter, request *http.Request) {

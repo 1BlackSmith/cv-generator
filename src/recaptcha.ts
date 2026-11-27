@@ -33,7 +33,7 @@ function loadScript(siteKey: string) {
   return scriptPromise
 }
 
-export async function executeRecaptcha(action: 'login' | 'register' | 'resend') {
+export async function executeRecaptcha(action: 'login' | 'register') {
   const { recaptcha } = await publicConfig()
   if (!recaptcha.enabled) return ''
   await loadScript(recaptcha.siteKey)

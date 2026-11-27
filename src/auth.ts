@@ -1,8 +1,7 @@
 export type User = {
   id: string
-  email: string
+  nickname: string
   role: 'user' | 'admin'
-  emailVerified: boolean
   createdAt: string
 }
 

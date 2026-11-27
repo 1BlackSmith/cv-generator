@@ -7,7 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"net/mail"
+	"regexp"
 	"strings"
 	"time"
 
@@ -19,20 +19,27 @@ import (
 )
 
 var (
-	ErrEmailExists        = errors.New("email is already registered")
-	ErrEmailNotVerified   = errors.New("email is not verified")
-	ErrInvalidCredentials = errors.New("invalid email or password")
+	ErrNicknameExists     = errors.New("nickname is already registered")
+	ErrInvalidNickname    = errors.New("invalid nickname")
+	ErrInvalidPassword    = errors.New("password must contain 8 to 72 bytes")
+	ErrInvalidCredentials = errors.New("invalid nickname or password")
 	ErrInvalidSession     = errors.New("invalid session")
 	ErrInvalidToken       = errors.New("invalid or expired token")
 	ErrTooManyMCPTokens   = errors.New("too many active MCP tokens")
 )
 
+var nicknamePattern = regexp.MustCompile(`^[a-zа-яё0-9][a-zа-яё0-9._-]{0,39}$`)
+
 type User struct {
-	ID            string    `json:"id"`
-	Email         string    `json:"email"`
-	Role          string    `json:"role"`
-	EmailVerified bool      `json:"emailVerified"`
-	CreatedAt     time.Time `json:"createdAt"`
+	ID        string    `json:"id"`
+	Nickname  string    `json:"nickname"`
+	Role      string    `json:"role"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+type Session struct {
+	Token     string
+	ExpiresAt time.Time
 }
 
 type MCPToken struct {
@@ -50,69 +57,97 @@ type MCPIdentity struct {
 }
 
 type Service struct {
-	database        *database.DB
-	sessionTTL      time.Duration
-	verificationTTL time.Duration
-	mcpTokenTTL     time.Duration
+	database    *database.DB
+	sessionTTL  time.Duration
+	mcpTokenTTL time.Duration
 }
 
 func New(database *database.DB, settings config.AuthConfig) *Service {
-	return &Service{database: database, sessionTTL: settings.SessionTTL, verificationTTL: settings.VerificationTTL, mcpTokenTTL: settings.MCPTokenTTL}
+	return &Service{database: database, sessionTTL: settings.SessionTTL, mcpTokenTTL: settings.MCPTokenTTL}
 }
 
-func (s *Service) EnsureAdmin(ctx context.Context, email, password string) error {
-	if email == "" || password == "" {
-		return errors.New("ADMIN_EMAIL and ADMIN_PASSWORD are required")
+func (s *Service) EnsureAdmin(ctx context.Context, nickname, password string) error {
+	if password == "" {
+		return errors.New("ADMIN_PASSWORD is required")
 	}
-	email, err := normalizeEmail(email)
+	if nickname == "" {
+		var count int
+		err := s.database.Pool.QueryRow(ctx, `
+			SELECT count(*), COALESCE(min(nickname), 'admin') FROM users WHERE role = 'admin'`).Scan(&count, &nickname)
+		if err != nil {
+			return fmt.Errorf("find existing admin: %w", err)
+		}
+		if count > 1 {
+			return errors.New("ADMIN_NICK is required when there are multiple admin accounts")
+		}
+	}
+	nickname, err := normalizeNickname(nickname)
 	if err != nil {
-		return err
+		return fmt.Errorf("ADMIN_NICK: %w", err)
 	}
 	hash, err := hashPassword(password)
 	if err != nil {
 		return err
 	}
-	_, err = s.database.Pool.Exec(ctx, `
-		INSERT INTO users(email, password_hash, role, email_verified_at) VALUES($1, $2, 'admin', NOW())
-		ON CONFLICT(email) DO UPDATE SET password_hash = EXCLUDED.password_hash, role = 'admin', email_verified_at = COALESCE(users.email_verified_at, NOW())`, email, hash)
+	command, err := s.database.Pool.Exec(ctx, `
+		INSERT INTO users(nickname, password_hash, role) VALUES($1, $2, 'admin')
+		ON CONFLICT(nickname) DO UPDATE SET password_hash = EXCLUDED.password_hash WHERE users.role = 'admin'`, nickname, hash)
 	if err != nil {
 		return fmt.Errorf("ensure admin: %w", err)
+	}
+	if command.RowsAffected() == 0 {
+		return errors.New("ADMIN_NICK is already used by a non-admin account")
 	}
 	return nil
 }
 
-func (s *Service) Register(ctx context.Context, email, password string) (User, error) {
-	email, err := normalizeEmail(email)
+func (s *Service) Register(ctx context.Context, nickname, password string) (User, Session, error) {
+	nickname, err := normalizeNickname(nickname)
 	if err != nil {
-		return User{}, err
+		return User{}, Session{}, err
 	}
 	hash, err := hashPassword(password)
 	if err != nil {
-		return User{}, err
+		return User{}, Session{}, err
 	}
+	tx, err := s.database.Pool.Begin(ctx)
+	if err != nil {
+		return User{}, Session{}, fmt.Errorf("begin registration: %w", err)
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+
 	var user User
-	err = s.database.Pool.QueryRow(ctx, `
-		INSERT INTO users(email, password_hash) VALUES($1, $2)
-		RETURNING id::text, email, role, email_verified_at IS NOT NULL, created_at`, email, hash).
-		Scan(&user.ID, &user.Email, &user.Role, &user.EmailVerified, &user.CreatedAt)
+	err = tx.QueryRow(ctx, `
+		INSERT INTO users(nickname, password_hash) VALUES($1, $2)
+		RETURNING id::text, nickname, role, created_at`, nickname, hash).
+		Scan(&user.ID, &user.Nickname, &user.Role, &user.CreatedAt)
 	if err != nil {
 		var databaseError *pgconn.PgError
-		if errors.As(err, &databaseError) && databaseError.Code == "23505" {
-			return User{}, ErrEmailExists
+		if errors.As(err, &databaseError) && databaseError.ConstraintName == "users_nickname_key" {
+			return User{}, Session{}, ErrNicknameExists
 		}
-		return User{}, fmt.Errorf("register user: %w", err)
+		return User{}, Session{}, fmt.Errorf("register user: %w", err)
 	}
-	return user, nil
+	session, err := s.createSession(ctx, tx, user.ID)
+	if err != nil {
+		return User{}, Session{}, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return User{}, Session{}, fmt.Errorf("commit registration: %w", err)
+	}
+	return user, session, nil
 }
 
-func (s *Service) Authenticate(ctx context.Context, email, password string) (User, error) {
-	email = strings.ToLower(strings.TrimSpace(email))
+func (s *Service) Authenticate(ctx context.Context, nickname, password string) (User, error) {
+	nickname, err := normalizeNickname(nickname)
+	if err != nil {
+		return User{}, ErrInvalidCredentials
+	}
 	var user User
 	var hash string
-	var verified bool
-	err := s.database.Pool.QueryRow(ctx, `
-		SELECT id::text, email, role, email_verified_at IS NOT NULL, created_at, password_hash FROM users WHERE email = $1`, email).
-		Scan(&user.ID, &user.Email, &user.Role, &verified, &user.CreatedAt, &hash)
+	err = s.database.Pool.QueryRow(ctx, `
+		SELECT id::text, nickname, role, created_at, password_hash FROM users WHERE nickname = $1`, nickname).
+		Scan(&user.ID, &user.Nickname, &user.Role, &user.CreatedAt, &hash)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			_ = bcrypt.CompareHashAndPassword([]byte(`$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy`), []byte(password))
@@ -123,30 +158,34 @@ func (s *Service) Authenticate(ctx context.Context, email, password string) (Use
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
 		return User{}, ErrInvalidCredentials
 	}
-	if !verified {
-		return User{}, ErrEmailNotVerified
-	}
-	user.EmailVerified = true
 	return user, nil
 }
 
-func (s *Service) CreateSession(ctx context.Context, userID string) (string, time.Time, error) {
-	if _, err := s.database.Pool.Exec(ctx, `DELETE FROM sessions WHERE expires_at <= NOW()`); err != nil {
-		return "", time.Time{}, fmt.Errorf("clean expired sessions: %w", err)
+func (s *Service) CreateSession(ctx context.Context, userID string) (Session, error) {
+	return s.createSession(ctx, s.database.Pool, userID)
+}
+
+type sessionWriter interface {
+	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+}
+
+func (s *Service) createSession(ctx context.Context, writer sessionWriter, userID string) (Session, error) {
+	if _, err := writer.Exec(ctx, `DELETE FROM sessions WHERE expires_at <= NOW()`); err != nil {
+		return Session{}, fmt.Errorf("clean expired sessions: %w", err)
 	}
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
-		return "", time.Time{}, fmt.Errorf("generate session: %w", err)
+		return Session{}, fmt.Errorf("generate session: %w", err)
 	}
 	token := base64.RawURLEncoding.EncodeToString(raw)
 	hash := sha256.Sum256([]byte(token))
 	expiresAt := time.Now().UTC().Add(s.sessionTTL)
-	_, err := s.database.Pool.Exec(ctx, `
+	_, err := writer.Exec(ctx, `
 		INSERT INTO sessions(token_hash, user_id, expires_at) VALUES($1, $2, $3)`, hash[:], userID, expiresAt)
 	if err != nil {
-		return "", time.Time{}, fmt.Errorf("create session: %w", err)
+		return Session{}, fmt.Errorf("create session: %w", err)
 	}
-	return token, expiresAt, nil
+	return Session{Token: token, ExpiresAt: expiresAt}, nil
 }
 
 func (s *Service) UserBySession(ctx context.Context, token string) (User, error) {
@@ -156,10 +195,10 @@ func (s *Service) UserBySession(ctx context.Context, token string) (User, error)
 	hash := sha256.Sum256([]byte(token))
 	var user User
 	err := s.database.Pool.QueryRow(ctx, `
-		SELECT u.id::text, u.email, u.role, u.email_verified_at IS NOT NULL, u.created_at
+		SELECT u.id::text, u.nickname, u.role, u.created_at
 		FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = $1 AND s.expires_at > NOW() AND u.email_verified_at IS NOT NULL`, hash[:]).
-		Scan(&user.ID, &user.Email, &user.Role, &user.EmailVerified, &user.CreatedAt)
+		WHERE s.token_hash = $1 AND s.expires_at > NOW()`, hash[:]).
+		Scan(&user.ID, &user.Nickname, &user.Role, &user.CreatedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return User{}, ErrInvalidSession
@@ -167,58 +206,6 @@ func (s *Service) UserBySession(ctx context.Context, token string) (User, error)
 		return User{}, fmt.Errorf("read session: %w", err)
 	}
 	return user, nil
-}
-
-func (s *Service) CreateVerificationToken(ctx context.Context, userID string) (string, error) {
-	token, hash, err := randomToken("")
-	if err != nil {
-		return "", err
-	}
-	_, err = s.database.Pool.Exec(ctx, `
-		INSERT INTO email_verification_tokens(user_id, token_hash, expires_at)
-		VALUES($1, $2, $3)
-		ON CONFLICT(user_id) DO UPDATE SET token_hash = EXCLUDED.token_hash, expires_at = EXCLUDED.expires_at, created_at = NOW()`,
-		userID, hash, time.Now().UTC().Add(s.verificationTTL))
-	if err != nil {
-		return "", fmt.Errorf("create verification token: %w", err)
-	}
-	return token, nil
-}
-
-func (s *Service) UnverifiedUser(ctx context.Context, email string) (User, bool, error) {
-	email = strings.ToLower(strings.TrimSpace(email))
-	var user User
-	err := s.database.Pool.QueryRow(ctx, `
-		SELECT id::text, email, role, FALSE, created_at FROM users WHERE email = $1 AND email_verified_at IS NULL`, email).
-		Scan(&user.ID, &user.Email, &user.Role, &user.EmailVerified, &user.CreatedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return User{}, false, nil
-	}
-	if err != nil {
-		return User{}, false, fmt.Errorf("find unverified user: %w", err)
-	}
-	return user, true, nil
-}
-
-func (s *Service) VerifyEmail(ctx context.Context, token string) error {
-	hash := sha256.Sum256([]byte(token))
-	tx, err := s.database.Pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx) //nolint:errcheck
-	var userID string
-	err = tx.QueryRow(ctx, `DELETE FROM email_verification_tokens WHERE token_hash = $1 AND expires_at > NOW() RETURNING user_id::text`, hash[:]).Scan(&userID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrInvalidToken
-	}
-	if err != nil {
-		return fmt.Errorf("consume verification token: %w", err)
-	}
-	if _, err := tx.Exec(ctx, `UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = $1`, userID); err != nil {
-		return fmt.Errorf("verify email: %w", err)
-	}
-	return tx.Commit(ctx)
 }
 
 func (s *Service) ListMCPTokens(ctx context.Context, userID string) ([]MCPToken, error) {
@@ -292,9 +279,9 @@ func (s *Service) UserByMCPToken(ctx context.Context, token string) (MCPIdentity
 			WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > NOW()
 			RETURNING id, user_id
 		)
-		SELECT u.id::text, u.email, u.role, TRUE, u.created_at, t.id::text
-		FROM used_token t JOIN users u ON u.id = t.user_id WHERE u.email_verified_at IS NOT NULL`, hash[:]).
-		Scan(&identity.User.ID, &identity.User.Email, &identity.User.Role, &identity.User.EmailVerified, &identity.User.CreatedAt, &identity.TokenID)
+		SELECT u.id::text, u.nickname, u.role, u.created_at, t.id::text
+		FROM used_token t JOIN users u ON u.id = t.user_id`, hash[:]).
+		Scan(&identity.User.ID, &identity.User.Nickname, &identity.User.Role, &identity.User.CreatedAt, &identity.TokenID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return MCPIdentity{}, ErrInvalidToken
 	}
@@ -323,21 +310,17 @@ func (s *Service) DeleteSession(ctx context.Context, token string) error {
 	return err
 }
 
-func normalizeEmail(value string) (string, error) {
+func normalizeNickname(value string) (string, error) {
 	value = strings.ToLower(strings.TrimSpace(value))
-	address, err := mail.ParseAddress(value)
-	if err != nil || address.Address != value || len(value) > 254 {
-		return "", errors.New("invalid email address")
+	if !nicknamePattern.MatchString(value) {
+		return "", ErrInvalidNickname
 	}
 	return value, nil
 }
 
 func hashPassword(password string) (string, error) {
-	if len(password) < 8 {
-		return "", errors.New("password must contain at least 8 characters")
-	}
-	if len([]byte(password)) > 72 {
-		return "", errors.New("password must be shorter than 73 bytes")
+	if len(password) < 8 || len(password) > 72 {
+		return "", ErrInvalidPassword
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {

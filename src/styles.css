@@ -67,7 +67,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .download-button:disabled { cursor: wait; opacity: .75; transform: none; }
 .header-download { justify-self: end; }
 .account-actions { display: flex; align-items: center; gap: 7px; }
-.account-email { max-width: 180px; overflow: hidden; color: #687678; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.account-nickname { max-width: 180px; overflow: hidden; color: #687678; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .admin-button, .mcp-button, .logout-button { width: 31px; height: 31px; display: grid; place-items: center; color: #637275; background: transparent; border: 1px solid #d8dcd7; border-radius: 8px; cursor: pointer; }
 .admin-button { color: #b85e43; background: #fff4ef; border-color: #efd0c5; }
 .mcp-button { color: #48686b; background: #eef4f2; border-color: #cedbd7; }
@@ -220,7 +220,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .auth-footnote { margin: 0; position: relative; z-index: 1; color: #7f9691; font-size: 9px; letter-spacing: .7px; text-transform: uppercase; }
 .auth-panel { display: grid; place-items: center; padding: 45px; }
 .auth-form { width: min(390px, 100%); }
-.auth-step { margin: 0 0 18px; color: var(--accent); font-size: 9px; font-weight: 700; letter-spacing: 1.4px; text-transform: uppercase; }
 .auth-form h2 { margin: 0; color: var(--ink); font-family: 'DM Serif Display', Georgia, serif; font-size: 39px; font-weight: 400; }
 .auth-subtitle { margin: 7px 0 28px; color: #7b8788; font-size: 12px; }
 .auth-error { margin: 0 0 13px; padding: 10px 12px; color: #9f3428; background: #fff0ed; border: 1px solid #f1c9c1; border-radius: 8px; font-size: 11px; }
@@ -233,17 +232,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .auth-submit:disabled { opacity: .65; cursor: wait; }
 .auth-switch { width: 100%; margin-top: 15px; color: #697778; background: transparent; border: 0; font-size: 10px; cursor: pointer; }
 .auth-switch:hover { color: var(--accent); }
-.auth-confirmation .confirmation-icon { width: 52px; height: 52px; margin-bottom: 22px; display: grid; place-items: center; color: var(--accent); background: #fff0ea; border-radius: 14px; }
-.auth-confirmation .auth-subtitle { line-height: 1.6; }
-.auth-confirmation .auth-subtitle strong { color: var(--ink); }
-.verification-page { min-height: 100vh; padding: 30px; display: grid; place-items: center; background: #f3f1e9; }
-.verification-page section { width: min(430px, 100%); padding: 45px; text-align: center; background: #fff; border: 1px solid #dedfda; border-radius: 18px; box-shadow: 0 20px 60px rgba(31,48,51,.09); }
-.verification-icon { width: 58px; height: 58px; margin: 0 auto 22px; display: grid; place-items: center; color: #687778; background: #eef0ec; border-radius: 50%; }
-.verification-icon.success { color: #3d7355; background: #e7f3eb; }
-.verification-icon.error { color: #a75242; background: #fff0ed; }
-.verification-page h1 { margin: 5px 0 10px; font-family: 'DM Serif Display', Georgia, serif; font-size: 34px; font-weight: 400; }
-.verification-page section > p:not(.auth-step) { margin: 0 0 24px; color: #748183; font-size: 12px; line-height: 1.6; }
-.verification-page a { height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; color: #fff; background: var(--ink); border-radius: 9px; padding: 0 18px; text-decoration: none; font-size: 11px; font-weight: 700; }
 
 /* Template administration */
 .admin-overlay { padding: 30px; display: grid; place-items: center; position: fixed; z-index: 100; inset: 0; background: rgba(16, 34, 36, .72); backdrop-filter: blur(8px); }
@@ -340,7 +328,7 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .app-header { height: 62px; padding: 0 12px; grid-template-columns: 1fr auto auto auto; gap: 7px; }
   .header-status { display: flex; }
   .header-status .save-status, .header-status .completion { display: none; }
-  .account-email { display: none; }
+  .account-nickname { display: none; }
   .header-download { min-height: 38px; padding: 0 13px; }
   .workspace { display: block; height: auto; }
   .mobile-switcher { height: 48px; padding: 5px; display: grid; grid-template-columns: 1fr 1fr; position: sticky; top: 62px; z-index: 25; background: #edede8; border-bottom: 1px solid #d7d8d3; }

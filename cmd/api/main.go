@@ -14,7 +14,6 @@ import (
 	"github.com/1BlackSmith/cv-generator/internal/config"
 	"github.com/1BlackSmith/cv-generator/internal/database"
 	"github.com/1BlackSmith/cv-generator/internal/document"
-	"github.com/1BlackSmith/cv-generator/internal/email"
 	"github.com/1BlackSmith/cv-generator/internal/httpapi"
 	"github.com/1BlackSmith/cv-generator/internal/pdf"
 	"github.com/1BlackSmith/cv-generator/internal/remotemcp"
@@ -33,7 +32,7 @@ func main() {
 	}
 	defer databaseConnection.Close()
 	authService := auth.New(databaseConnection, settings.Auth)
-	if err := authService.EnsureAdmin(context.Background(), settings.Auth.AdminEmail, settings.Auth.AdminPassword); err != nil {
+	if err := authService.EnsureAdmin(context.Background(), settings.Auth.AdminNick, settings.Auth.AdminPassword); err != nil {
 		logger.Error("bootstrap admin", "error", err)
 		os.Exit(1)
 	}
@@ -61,12 +60,11 @@ func main() {
 	}
 	generator := service.NewGenerator(documents, pdfPool, store, templateService)
 	captchaVerifier := captcha.New(settings.Captcha)
-	emailSender := email.New(settings.Email)
 	mcpHandler := remotemcp.New(authService, generator, settings.RateLimit, logger)
 	server := &http.Server{
 		Addr: settings.Address,
 		Handler: httpapi.NewHandler(
-			generator, authService, templateService, captchaVerifier, emailSender, mcpHandler, settings.RateLimit,
+			generator, authService, templateService, captchaVerifier, mcpHandler, settings.RateLimit,
 			logger, settings.DistDir, settings.Auth.CookieSecure,
 		),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,

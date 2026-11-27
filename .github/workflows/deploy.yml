@@ -40,7 +40,7 @@ jobs:
             -f compose.yaml -f compose.deploy.yaml)
 
           "${compose[@]}" config --quiet
-          "${compose[@]}" pull --policy missing postgres minio minio-init mailpit
+          "${compose[@]}" pull --policy missing postgres minio minio-init
           "${compose[@]}" stop --timeout 25
           "${compose[@]}" up --detach --no-build --pull never --wait --wait-timeout 120
 
