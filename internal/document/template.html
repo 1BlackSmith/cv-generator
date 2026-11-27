@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="{{.Resume.Locale}}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{fallback .Resume.Name .Labels.DocumentTitle}}</title>
+  <style>
+    @page { size: A4; margin: 0; }
+    * { box-sizing: border-box; }
+    html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { margin: 0; color: #233235; background: #fffdf8; font-family: Arial, sans-serif; font-size: 11px; line-height: 1.45; }
+    body::before { content: ''; position: fixed; z-index: 0; inset: 0 auto 0 0; width: 60mm; background: #193033; }
+    .page { position: relative; z-index: 1; width: 210mm; min-height: 297mm; display: grid; grid-template-columns: 60mm 1fr; background: transparent; }
+    .aside { position: relative; padding: 15mm 6.4mm 12mm; color: #ecf0e9; background: #193033; }
+    .topline { position: absolute; top: 0; left: 0; width: 100%; height: 2.2mm; background: #e56f4a; }
+    .photo { width: 35mm; height: 35mm; margin: 0 auto 9.5mm; display: grid; object-fit: cover; place-items: center; border-radius: 50%; }
+    .placeholder { color: #fff; background: #2e4b4e; border: .3mm solid rgba(255,255,255,.15); font-family: Georgia, serif; font-size: 35px; }
+    .aside-section { margin-top: 8.2mm; break-inside: avoid; }
+    .aside-section h2 { margin: 0 0 3.7mm; padding-bottom: 2.1mm; color: #fff; border-bottom: .25mm solid rgba(255,255,255,.22); font-size: 10px; letter-spacing: 1.7px; text-transform: uppercase; }
+    .contact { margin: 0 0 2.3mm; display: flex; align-items: flex-start; gap: 2.2mm; color: #dbe3dc; text-decoration: none; font-size: 9.5px; line-height: 1.35; overflow-wrap: anywhere; }
+    .contact b { width: 3.5mm; flex: 0 0 auto; color: #ef9072; font-size: 8px; text-align: center; }
+    .skill-list { display: flex; flex-direction: column; gap: 3.7mm; }
+    .skill h3 { margin: 0 0 .8mm; color: #fff; font-size: 10px; }
+    .skill p { margin: 0; color: #bfcac4; font-size: 9.5px; line-height: 1.55; }
+    .language { margin-bottom: 2.9mm; display: flex; flex-direction: column; }
+    .language strong { color: #fff; font-size: 10px; }
+    .language span { color: #aebdb6; font-size: 9px; }
+    .main { padding: 15.3mm 11mm 13mm; min-width: 0; }
+    .heading { margin-bottom: 9.2mm; }
+    .heading h1 { max-width: 128mm; margin: 0 0 1mm; color: #183034; font-family: Georgia, serif; font-size: 38px; font-weight: 400; line-height: 1.02; letter-spacing: -.8px; }
+    .heading p { margin: 0; color: #627477; font-size: 16px; line-height: 1.3; }
+    .section { margin-top: 8.2mm; }
+    .section-title { margin-bottom: 4mm; display: grid; grid-template-columns: 6.6mm auto 1fr; align-items: center; gap: 2.4mm; break-after: avoid; }
+    .section-title span { color: #e56f4a; font-size: 8px; font-weight: 700; }
+    .section-title h2 { margin: 0; color: #183034; font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; }
+    .section-title i { height: .25mm; background: #cbd4d0; }
+    .summary > p { margin: 0; color: #3f4d4e; font-size: 11.5px; line-height: 1.65; white-space: pre-line; }
+    .timeline { margin-left: 1.3mm; border-left: .25mm solid #b9c7c3; }
+    .job { position: relative; padding: 0 0 6mm 5mm; break-inside: avoid; }
+    .job:last-child { padding-bottom: 0; }
+    .dot { position: absolute; top: .8mm; left: -1.1mm; width: 2mm; height: 2mm; background: #fffdf8; border: .5mm solid #e56f4a; border-radius: 50%; }
+    .meta { display: flex; justify-content: space-between; gap: 3mm; color: #7b8889; font-size: 8.5px; text-transform: uppercase; letter-spacing: .3px; }
+    .job-title { margin: 1mm 0 1.8mm; display: flex; align-items: baseline; justify-content: space-between; gap: 3.7mm; }
+    .job-title h3 { margin: 0; color: #1f3032; font-size: 12.5px; line-height: 1.25; }
+    .job-title strong { flex: 0 0 auto; color: #536668; font-size: 9.5px; }
+    .job ul { margin: 0; padding: 0 0 0 3.5mm; color: #435153; font-size: 10px; }
+    .job li { margin-bottom: .8mm; padding-left: .5mm; }
+    .job li::marker { color: #e56f4a; }
+    .stack { margin: 1.8mm 0 0; color: #677778; font-size: 9px; }
+    .stack b { margin-right: 1.3mm; color: #314547; }
+    .projects { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
+    .project { padding: 3.5mm 3.7mm; break-inside: avoid; background: #f2f3ee; border-radius: .8mm; border-top: .5mm solid #d6ddd8; }
+    .project-title { display: flex; align-items: flex-start; justify-content: space-between; gap: 2mm; }
+    .project-title h3 { margin: 0 0 1.8mm; color: #203437; font-size: 11px; line-height: 1.3; }
+    .project-title a { color: #e56f4a; text-decoration: none; font-size: 13px; }
+    .project p { margin: 0; color: #536164; font-size: 9.5px; line-height: 1.5; white-space: pre-line; }
+    .project > span { display: block; margin-top: 2.2mm; color: #8b5c4e; font-size: 8px; overflow-wrap: anywhere; }
+    .education { display: flex; flex-direction: column; gap: 3.2mm; }
+    .education-item { display: grid; grid-template-columns: 25mm 1fr; gap: 4mm; break-inside: avoid; }
+    .education-item > span { color: #788586; font-size: 8.5px; text-transform: uppercase; }
+    .education-item h3 { margin: 0 0 .5mm; color: #26393b; font-size: 11px; }
+    .education-item p { margin: 0; color: #617173; font-size: 9.5px; }
+  </style>
+</head>
+<body>
+  <article class="page">
+    <aside class="aside">
+      <div class="topline"></div>
+      {{if .Resume.Photo}}<img class="photo" src="{{photoURL .Resume.Photo}}" alt="">{{else}}<div class="photo placeholder">{{initials .Resume.Name}}</div>{{end}}
+      <section class="aside-section">
+        <h2>{{.Labels.Contacts}}</h2>
+        {{if .Resume.Location}}<p class="contact"><b>●</b><span>{{.Resume.Location}}</span></p>{{end}}
+        {{if .Resume.Contacts.Email}}<a class="contact" href="{{mailURL .Resume.Contacts.Email}}"><b>@</b><span>{{.Resume.Contacts.Email}}</span></a>{{end}}
+        {{if .Resume.Contacts.LinkedIn}}<a class="contact" href="{{webURL .Resume.Contacts.LinkedIn}}"><b>in</b><span>{{displayURL .Resume.Contacts.LinkedIn}}</span></a>{{end}}
+        {{if .Resume.Contacts.GitHub}}<a class="contact" href="{{webURL .Resume.Contacts.GitHub}}"><b>gh</b><span>{{displayURL .Resume.Contacts.GitHub}}</span></a>{{end}}
+      </section>
+      {{if .Resume.Skills}}<section class="aside-section"><h2>{{.Labels.Skills}}</h2><div class="skill-list">
+        {{range .Resume.Skills}}<div class="skill">{{if .Category}}<h3>{{.Category}}</h3>{{end}}<p>{{.Items}}</p></div>{{end}}
+      </div></section>{{end}}
+      {{if .Resume.Languages}}<section class="aside-section"><h2>{{.Labels.Languages}}</h2>
+        {{range .Resume.Languages}}<div class="language"><strong>{{.Name}}</strong><span>{{.Level}}</span></div>{{end}}
+      </section>{{end}}
+    </aside>
+    <main class="main">
+      <header class="heading"><h1>{{fallback .Resume.Name .Labels.DocumentTitle}}</h1><p>{{fallback .Resume.Position .Labels.DefaultPosition}}</p></header>
+      {{if .Resume.Summary}}<section class="section summary"><div class="section-title"><span>01</span><h2>{{.Labels.About}}</h2><i></i></div><p>{{.Resume.Summary}}</p></section>{{end}}
+      {{if .Resume.Experience}}<section class="section"><div class="section-title"><span>02</span><h2>{{.Labels.Experience}}</h2><i></i></div><div class="timeline">
+        {{range .Resume.Experience}}<div class="job"><i class="dot"></i><div class="meta"><span>{{.Period}}</span><span>{{.Location}}</span></div><div class="job-title"><h3>{{.Role}}</h3><strong>{{.Company}}</strong></div>
+          {{if .Description}}<ul>{{range lines .Description}}<li>{{.}}</li>{{end}}</ul>{{end}}
+          {{if .Stack}}<p class="stack"><b>{{$.Labels.Tools}}</b> {{.Stack}}</p>{{end}}
+        </div>{{end}}
+      </div></section>{{end}}
+      {{if .Resume.Projects}}<section class="section"><div class="section-title"><span>03</span><h2>{{.Labels.Projects}}</h2><i></i></div><div class="projects">
+        {{range .Resume.Projects}}<div class="project"><div class="project-title"><h3>{{.Name}}</h3>{{if .Link}}<a href="{{webURL .Link}}">↗</a>{{end}}</div><p>{{.Description}}</p>{{if .Link}}<span>{{displayURL .Link}}</span>{{end}}</div>{{end}}
+      </div></section>{{end}}
+      {{if .Resume.Education}}<section class="section"><div class="section-title"><span>04</span><h2>{{.Labels.Education}}</h2><i></i></div><div class="education">
+        {{range .Resume.Education}}<div class="education-item"><span>{{.Period}}</span><div><h3>{{.Institution}}</h3><p>{{.Degree}}</p></div></div>{{end}}
+      </div></section>{{end}}
+    </main>
+  </article>
+</body>
+</html>

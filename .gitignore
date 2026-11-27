@@ -1,0 +1,16 @@
+node_modules
+dist
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+bin/
+folio-cv-api
+folio-cv-mcp
+coverage.out
+/resumes/
+/profile/
+/.codebase-memory/
+*.pdf
+*.docx

@@ -1,0 +1,7 @@
+.git
+.codebase-memory
+node_modules
+dist
+.env
+*.pdf
+bin

@@ -1,0 +1,116 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-folio}
+      POSTGRES_USER: ${POSTGRES_USER:-folio}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-folio_dev_password}
+    ports:
+      - "${POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-folio_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-folio_minio_password}
+    ports:
+      - "${MINIO_API_PORT:-9100}:9000"
+      - "${MINIO_CONSOLE_PORT:-9101}:9001"
+    volumes:
+      - minio_data:/data
+    restart: unless-stopped
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      - minio
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-folio_minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-folio_minio_password}
+      S3_BUCKET: ${S3_BUCKET:-resumes}
+      S3_TEMPLATES_BUCKET: ${S3_TEMPLATES_BUCKET:-templates}
+    entrypoint: >-
+      /bin/sh -c '
+      until mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"; do sleep 2; done;
+      mc mb --ignore-existing "local/$${S3_BUCKET}";
+      mc mb --ignore-existing "local/$${S3_TEMPLATES_BUCKET}";
+      '
+    restart: "no"
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "${MAILPIT_SMTP_PORT:-11025}:1025"
+      - "${MAILPIT_UI_PORT:-18025}:8025"
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+    init: true
+    shm_size: 1gb
+    environment:
+      PORT: 3001
+      DATABASE_URL: postgres://${POSTGRES_USER:-folio}:${POSTGRES_PASSWORD:-folio_dev_password}@postgres:5432/${POSTGRES_DB:-folio}?sslmode=disable
+      DATABASE_MAX_CONNS: ${DATABASE_MAX_CONNS:-30}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@folio.local}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change_me_admin_123}
+      SESSION_TTL: ${SESSION_TTL:-168h}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      EMAIL_VERIFICATION_TTL: ${EMAIL_VERIFICATION_TTL:-1h}
+      MCP_TOKEN_TTL: ${MCP_TOKEN_TTL:-2160h}
+      SMTP_ADDRESS: mailpit:1025
+      EMAIL_FROM: ${EMAIL_FROM:-Folio <no-reply@folio.local>}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3001}
+      RECAPTCHA_SITE_KEY: ${RECAPTCHA_SITE_KEY:-}
+      RECAPTCHA_SECRET_KEY: ${RECAPTCHA_SECRET_KEY:-}
+      RECAPTCHA_MIN_SCORE: ${RECAPTCHA_MIN_SCORE:-0.5}
+      RECAPTCHA_ALLOWED_HOSTNAMES: ${RECAPTCHA_ALLOWED_HOSTNAMES:-}
+      RATE_WEB_PER_MINUTE: ${RATE_WEB_PER_MINUTE:-120}
+      RATE_AUTH_PER_15_MINUTES: ${RATE_AUTH_PER_15_MINUTES:-20}
+      RATE_PDF_PER_MINUTE: ${RATE_PDF_PER_MINUTE:-5}
+      RATE_MCP_PER_MINUTE: ${RATE_MCP_PER_MINUTE:-60}
+      RATE_MCP_TOOLS_PER_MINUTE: ${RATE_MCP_TOOLS_PER_MINUTE:-5}
+      S3_BUCKET: ${S3_BUCKET:-resumes}
+      S3_TEMPLATES_BUCKET: ${S3_TEMPLATES_BUCKET:-templates}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:9100}
+      S3_FORCE_PATH_STYLE: "true"
+      S3_PREFIX: ${S3_PREFIX:-cv/}
+      S3_TEMPLATES_PREFIX: ${S3_TEMPLATES_PREFIX:-templates/}
+      S3_MANAGE_LIFECYCLE: "true"
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-folio_minio}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-folio_minio_password}
+      PDF_WORKERS: ${PDF_WORKERS:-4}
+      PDF_QUEUE_SIZE: ${PDF_QUEUE_SIZE:-16}
+      PDF_TIMEOUT: ${PDF_TIMEOUT:-45s}
+    ports:
+      - "${APP_PORT:-3001}:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  minio_data:
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${COMPOSE_SUBNET:-10.252.0.0/24}
