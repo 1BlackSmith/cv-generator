@@ -1,0 +1,51 @@
+name: Deploy with Docker Compose
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cv-generator-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Linux, X64]
+    timeout-minutes: 30
+    env:
+      APP_IMAGE: cv-generator:${{ github.sha }}
+
+    steps:
+      - name: Check out the release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build backend and frontend
+        shell: bash
+        run: |
+          docker info --format '{{.ServerVersion}}'
+          docker build --tag "$APP_IMAGE" .
+
+      - name: Deploy with Docker Compose
+        shell: bash
+        run: |
+          compose=(docker compose --project-name cv-generator
+            --env-file "$HOME/.config/cv-generator/compose.env"
+            -f compose.yaml -f compose.deploy.yaml)
+
+          "${compose[@]}" config --quiet
+          "${compose[@]}" pull --policy missing postgres minio minio-init mailpit
+          "${compose[@]}" stop --timeout 25
+          "${compose[@]}" up --detach --no-build --pull never --wait --wait-timeout 120
+
+          app_address=$("${compose[@]}" port app 3001)
+          curl --fail --silent --show-error --output /dev/null \
+            --retry 20 --retry-connrefused --retry-delay 2 --max-time 5 \
+            "http://$app_address/api/health"
+          curl --fail --silent --show-error --output /dev/null --max-time 5 "http://$app_address/"

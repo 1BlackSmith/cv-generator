@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-folio}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-folio_dev_password}
     ports:
-      - "${POSTGRES_PORT:-55432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-55432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -41,7 +41,7 @@ services:
     entrypoint: >-
       /bin/sh -c '
       until mc alias set local http://minio:9000 "$${MINIO_ROOT_USER}" "$${MINIO_ROOT_PASSWORD}"; do sleep 2; done;
-      mc mb --ignore-existing "local/$${S3_BUCKET}";
+      mc mb --ignore-existing "local/$${S3_BUCKET}" &&
       mc mb --ignore-existing "local/$${S3_TEMPLATES_BUCKET}";
       '
     restart: "no"

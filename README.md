@@ -37,7 +37,7 @@ docker compose up --build
 - Folio: `http://localhost:3001`
 - MinIO API: `http://localhost:9100`
 - MinIO Console: `http://localhost:9101`
-- PostgreSQL: `localhost:55432`
+- PostgreSQL: `127.0.0.1:55432`, только с Docker-хоста
 - Mailpit: `http://localhost:18025` (SMTP: `localhost:11025`)
 
 Compose автоматически создаёт buckets `resumes` и `templates`, применяет миграции и создаёт admin из переменных окружения. Значения по умолчанию предназначены только для локальной разработки:
@@ -48,6 +48,14 @@ change_me_admin_123
 ```
 
 Перед внешним развёртыванием обязательно измените `ADMIN_PASSWORD`, `POSTGRES_PASSWORD`, `MINIO_ROOT_PASSWORD`, настройте SMTP и reCAPTCHA, включите `COOKIE_SECURE=true` и используйте HTTPS.
+
+### Деплой через GitHub Actions
+
+Workflow [Deploy with Docker Compose](.github/workflows/deploy.yml) запускается после push в `main` или вручную для `main`. На self-hosted Linux x64 раннере он собирает React и Go в один Docker-образ с тегом коммита. Затем он останавливает и запускает контейнеры Compose, сохраняя тома PostgreSQL и MinIO, и проверяет API и главную страницу.
+
+Раннеру нужны Docker, Docker Compose 2.24.4 или новее и файл `~/.config/cv-generator/compose.env` с правами `600`. Укажите в файле `POSTGRES_PASSWORD`, `MINIO_ROOT_PASSWORD` и `ADMIN_PASSWORD`. Для нового стека используйте разные случайные пароли, например сгенерированные `openssl rand -hex 24`. При переносе существующего стека используйте его текущие значения и то же имя Compose-проекта `cv-generator` для подключения его томов.
+
+При деплое PostgreSQL доступен только внутри сети Compose. Folio (`127.0.0.1:3001`), MinIO API (`127.0.0.1:9100`) и Mailpit UI (`127.0.0.1:18025`) доступны с Docker-хоста. Для доступа к Folio из сети настройте обратный прокси и задайте в файле окружения `PUBLIC_BASE_URL` и `S3_PUBLIC_ENDPOINT` с адресами, доступными браузеру.
 
 ## Development
 
