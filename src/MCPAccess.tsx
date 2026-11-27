@@ -11,13 +11,15 @@ type MCPToken = {
   lastUsedAt?: string
 }
 
+type CopyTarget = 'endpoint' | 'secret' | 'prompt'
+
 export function MCPAccess({ onClose }: { onClose: () => void }) {
   const [tokens, setTokens] = useState<MCPToken[]>([])
   const [name, setName] = useState('My MCP client')
   const [secret, setSecret] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
-  const [copied, setCopied] = useState('')
+  const [copied, setCopied] = useState<CopyTarget | null>(null)
 
   const load = async () => {
     const response = await fetch('/api/mcp-tokens')
@@ -30,6 +32,12 @@ export function MCPAccess({ onClose }: { onClose: () => void }) {
     void load().catch((cause: unknown) => setError(cause instanceof Error ? cause.message : 'Ошибка загрузки')).finally(() => setLoading(false))
   }, [])
 
+  useEffect(() => {
+    if (!copied) return
+    const timeout = window.setTimeout(() => setCopied(null), 1500)
+    return () => window.clearTimeout(timeout)
+  }, [copied])
+
   const create = async (event: FormEvent) => {
     event.preventDefault()
     setLoading(true)
@@ -41,6 +49,7 @@ export function MCPAccess({ onClose }: { onClose: () => void }) {
       if (!response.ok) throw new Error(await apiError(response, 'Не удалось создать токен'))
       const payload = await response.json() as { metadata: MCPToken; token: string }
       setSecret(payload.token)
+      setCopied(null)
       setTokens((current) => [payload.metadata, ...current])
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Не удалось создать токен')
@@ -56,13 +65,25 @@ export function MCPAccess({ onClose }: { onClose: () => void }) {
     setTokens((current) => current.filter((item) => item.id !== token.id))
   }
 
-  const copy = async (value: string, key: string) => {
-    await navigator.clipboard.writeText(value)
-    setCopied(key)
-    window.setTimeout(() => setCopied(''), 1500)
+  const copy = async (value: string, target: CopyTarget) => {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopied(target)
+    } catch {
+      setCopied(null)
+      setError('Не удалось скопировать. Выделите текст и скопируйте его вручную.')
+    }
   }
 
   const endpoint = `${window.location.origin}/mcp`
+  const connectionPrompt = `Подключи к моему MCP-клиенту сервер Folio для генерации PDF-резюме.
+
+Название: folio-cv
+Транспорт: Streamable HTTP
+URL: ${endpoint}
+Заголовок авторизации: Authorization: Bearer <FOLIO_MCP_TOKEN>
+
+Используй хранилище секретов клиента или переменную окружения FOLIO_MCP_TOKEN. Покажи, где я могу самостоятельно ввести токен при настройке. После ввода проверь, что доступен инструмент generate_cv.`
 
   return <div className="admin-overlay" role="dialog" aria-modal="true" aria-label="MCP-доступ">
     <div className="mcp-modal">
@@ -72,13 +93,27 @@ export function MCPAccess({ onClose }: { onClose: () => void }) {
           <span className="upload-icon"><KeyRound /></span>
           <h3>Удалённое подключение</h3>
           <p>Передавайте токен в заголовке <code>Authorization: Bearer &lt;token&gt;</code>.</p>
-          <label><span>Streamable HTTP endpoint</span><div><code>{endpoint}</code><button onClick={() => void copy(endpoint, 'endpoint')}>{copied === 'endpoint' ? <Check /> : <Copy />}</button></div></label>
+          <label><span>Streamable HTTP endpoint</span><div><code>{endpoint}</code><button type="button" aria-label="Скопировать адрес сервера" onClick={() => void copy(endpoint, 'endpoint')}>{copied === 'endpoint' ? <Check /> : <Copy />}</button></div></label>
           <form onSubmit={create}>
             <label><span>Название нового токена</span><input value={name} onChange={(event) => setName(event.target.value)} required maxLength={80} /></label>
             <button className="auth-submit" disabled={loading}>{loading ? <LoaderCircle className="spin" size={16} /> : <Plus size={16} />}Создать токен</button>
           </form>
-          {secret && <div className="mcp-secret"><strong>Сохраните токен сейчас</strong><p>После закрытия он больше не будет показан.</p><div><code>{secret}</code><button onClick={() => void copy(secret, 'secret')}>{copied === 'secret' ? <Check /> : <Copy />}</button></div></div>}
-          {error && <div className="auth-error">{error}</div>}
+          {secret && <>
+            <div className="mcp-secret">
+              <strong>Сохраните токен сейчас</strong>
+              <p>Введите его отдельно в настройках MCP-клиента. После закрытия токен больше не будет показан.</p>
+              <div><code>{secret}</code><button type="button" aria-label="Скопировать токен" onClick={() => void copy(secret, 'secret')}>{copied === 'secret' ? <Check /> : <Copy />}</button></div>
+            </div>
+            <section className="mcp-prompt" aria-labelledby="mcp-prompt-title">
+              <h3 id="mcp-prompt-title">Промпт для агента</h3>
+              <pre>{connectionPrompt}</pre>
+              <button type="button" onClick={() => void copy(connectionPrompt, 'prompt')}>
+                {copied === 'prompt' ? <Check size={14} /> : <Copy size={14} />}
+                <span aria-live="polite">{copied === 'prompt' ? 'Промпт скопирован' : 'Скопировать промпт'}</span>
+              </button>
+            </section>
+          </>}
+          {error && <div className="auth-error" role="alert">{error}</div>}
         </section>
         <section className="mcp-token-list">
           <div className="catalog-heading"><span>Активные токены</span><strong>{tokens.length}</strong></div>

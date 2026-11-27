@@ -283,6 +283,11 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .mcp-secret strong { font-size: 10px; }
 .mcp-secret p { margin: 2px 0 8px; font-size: 8.5px; }
 .mcp-secret > div { background: #fffdf7; border-color: #e4d4ad; }
+.mcp-prompt { margin-top: 15px; padding: 12px; background: #f6f7f3; border: 1px solid #d8dcd7; border-radius: 8px; }
+.mcp-prompt h3 { margin: 0; }
+.mcp-prompt pre { margin: 8px 0 10px; color: #315b5e; font: inherit; font-size: 11px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mcp-prompt button { min-height: 32px; padding: 0 9px; display: inline-flex; align-items: center; gap: 6px; color: #315b5e; background: #e7ebe7; border: 0; border-radius: 6px; font-size: 11px; font-weight: 700; cursor: pointer; }
+.mcp-prompt button:hover { background: #dbe4df; }
 .mcp-token-list { min-width: 0; }
 .mcp-empty { padding: 30px 15px; color: #8a9595; background: #fff; border: 1px dashed #d5d9d4; border-radius: 9px; font-size: 10px; text-align: center; }
 
