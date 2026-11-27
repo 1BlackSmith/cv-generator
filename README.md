@@ -54,7 +54,7 @@ Workflow [Deploy with Docker Compose](.github/workflows/deploy.yml) запуск
 
 Раннеру нужны Docker, Docker Compose 2.24.4 или новее и файл `~/.config/cv-generator/compose.env` с правами `600`. Укажите в файле `POSTGRES_PASSWORD`, `MINIO_ROOT_PASSWORD` и `ADMIN_PASSWORD`. Для нового стека используйте разные случайные пароли, например сгенерированные `openssl rand -hex 24`. При переносе существующего стека используйте его текущие значения и то же имя Compose-проекта `cv-generator` для подключения его томов.
 
-При деплое PostgreSQL доступен только внутри сети Compose. Folio (`127.0.0.1:3001`) и MinIO API (`127.0.0.1:9100`) доступны с Docker-хоста. Для доступа к Folio из сети настройте обратный прокси и задайте в файле окружения `S3_PUBLIC_ENDPOINT` с адресом MinIO API, доступным браузеру.
+При деплое PostgreSQL доступен только внутри сети Compose. Folio (`127.0.0.1:3001`) и MinIO API (`127.0.0.1:9100`) доступны с Docker-хоста. Если Folio работает за обратным прокси, укажите его публичный адрес в `PDF_PUBLIC_BASE_URL`, например `https://folio.example.com`. Загрузки PDF будут идти через этот домен.
 
 ## Development
 
@@ -171,6 +171,8 @@ AWS_SECRET_ACCESS_KEY=...
 ```
 
 Для S3-совместимого провайдера дополнительно задайте `S3_ENDPOINT` и при необходимости `S3_FORCE_PATH_STYLE=true`.
+
+`PDF_PUBLIC_BASE_URL` включает выдачу PDF через Folio для веб-редактора и MCP. В этом режиме требуется внутренний `S3_ENDPOINT` с `S3_FORCE_PATH_STYLE=true`. Folio передаёт подписанный запрос к S3, где проверяются подпись и срок действия. При пустом `PDF_PUBLIC_BASE_URL` ссылки ведут напрямую в S3, используя `S3_PUBLIC_ENDPOINT`, если он настроен.
 
 `S3_BUCKET` содержит временные PDF. При первой загрузке сервис добавляет lifecycle-правило `folio-cv-expire-after-one-day` для заданного префикса, сохраняя остальные правила. `S3_TEMPLATES_BUCKET` содержит постоянные HTML-шаблоны и не получает TTL.
 

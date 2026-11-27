@@ -57,6 +57,7 @@ type S3Config struct {
 	Region          string
 	Endpoint        string
 	PublicEndpoint  string
+	PDFPublicURL    string
 	Prefix          string
 	TemplatesBucket string
 	TemplatesPrefix string
@@ -102,6 +103,7 @@ func Load() Config {
 			Region:          firstNonEmpty(os.Getenv("S3_REGION"), os.Getenv("AWS_REGION"), "us-east-1"),
 			Endpoint:        endpoint,
 			PublicEndpoint:  os.Getenv("S3_PUBLIC_ENDPOINT"),
+			PDFPublicURL:    os.Getenv("PDF_PUBLIC_BASE_URL"),
 			Prefix:          envString("S3_PREFIX", "cv/"),
 			TemplatesBucket: os.Getenv("S3_TEMPLATES_BUCKET"),
 			TemplatesPrefix: envString("S3_TEMPLATES_PREFIX", "templates/"),

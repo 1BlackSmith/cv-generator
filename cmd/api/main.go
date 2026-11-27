@@ -64,7 +64,7 @@ func main() {
 	server := &http.Server{
 		Addr: settings.Address,
 		Handler: httpapi.NewHandler(
-			generator, authService, templateService, captchaVerifier, mcpHandler, settings.RateLimit,
+			generator, authService, templateService, captchaVerifier, mcpHandler, store.PDFHandler(), settings.RateLimit,
 			logger, settings.DistDir, settings.Auth.CookieSecure,
 		),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,

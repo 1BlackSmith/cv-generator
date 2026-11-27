@@ -32,6 +32,7 @@ const lifecycleRuleID = "folio-cv-expire-after-one-day"
 type Store struct {
 	client          *s3.Client
 	presign         *s3.PresignClient
+	pdfLinks        *pdfLinks
 	bucket          string
 	prefix          string
 	linkTTL         time.Duration
@@ -57,10 +58,6 @@ func New(ctx context.Context, settings config.S3Config) (*Store, error) {
 		return nil, err
 	}
 	client := newS3Client(awsSettings, settings.Endpoint, settings.ForcePathStyle)
-	presignClient := client
-	if settings.PublicEndpoint != "" {
-		presignClient = newS3Client(awsSettings, settings.PublicEndpoint, settings.ForcePathStyle)
-	}
 	prefix := strings.Trim(settings.Prefix, "/")
 	if prefix == "" && settings.ManageLifecycle {
 		return nil, errors.New("S3_PREFIX must not be empty when lifecycle management is enabled")
@@ -68,10 +65,25 @@ func New(ctx context.Context, settings config.S3Config) (*Store, error) {
 	if prefix != "" {
 		prefix += "/"
 	}
+	links, err := newPDFLinks(settings, awsSettings.HTTPClient, prefix)
+	if err != nil {
+		return nil, err
+	}
+	presignClient := client
+	if links == nil && settings.PublicEndpoint != "" {
+		presignClient = newS3Client(awsSettings, settings.PublicEndpoint, settings.ForcePathStyle)
+	}
 	return &Store{
-		client: client, presign: s3.NewPresignClient(presignClient), bucket: settings.Bucket, prefix: prefix,
+		client: client, presign: s3.NewPresignClient(presignClient), pdfLinks: links, bucket: settings.Bucket, prefix: prefix,
 		linkTTL: settings.LinkTTL, manageLifecycle: settings.ManageLifecycle,
 	}, nil
+}
+
+func (s *Store) PDFHandler() http.Handler {
+	if s == nil || s.pdfLinks == nil {
+		return nil
+	}
+	return s.pdfLinks
 }
 
 func loadAWSConfig(ctx context.Context, settings config.S3Config) (aws.Config, error) {
@@ -143,8 +155,13 @@ func (s *Store) Save(ctx context.Context, pdf []byte, name string) (StoredResume
 	if err != nil {
 		return StoredResume{}, fmt.Errorf("presign download URL: %w", err)
 	}
+	previewURL, downloadURL := preview.URL, download.URL
+	if s.pdfLinks != nil {
+		previewURL = s.pdfLinks.publicLink(id+".pdf", previewURL)
+		downloadURL = s.pdfLinks.publicLink(id+".pdf", downloadURL)
+	}
 	return StoredResume{
-		URL: preview.URL, PreviewURL: preview.URL, DownloadURL: download.URL,
+		URL: previewURL, PreviewURL: previewURL, DownloadURL: downloadURL,
 		ExpiresAt: expiresAt.Format(time.RFC3339), Key: key,
 	}, nil
 }

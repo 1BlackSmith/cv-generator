@@ -74,6 +74,7 @@ services:
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_ENDPOINT: http://minio:9000
       S3_PUBLIC_ENDPOINT: ${S3_PUBLIC_ENDPOINT:-http://localhost:9100}
+      PDF_PUBLIC_BASE_URL: ${PDF_PUBLIC_BASE_URL:-}
       S3_FORCE_PATH_STYLE: "true"
       S3_PREFIX: ${S3_PREFIX:-cv/}
       S3_TEMPLATES_PREFIX: ${S3_TEMPLATES_PREFIX:-templates/}

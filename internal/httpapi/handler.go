@@ -20,6 +20,7 @@ import (
 	"github.com/1BlackSmith/cv-generator/internal/model"
 	"github.com/1BlackSmith/cv-generator/internal/ratelimit"
 	"github.com/1BlackSmith/cv-generator/internal/service"
+	"github.com/1BlackSmith/cv-generator/internal/storage"
 	"github.com/1BlackSmith/cv-generator/internal/templates"
 )
 
@@ -37,7 +38,7 @@ type Handler struct {
 	cookieSecure bool
 }
 
-func NewHandler(generator *service.Generator, authService *auth.Service, templateService *templates.Service, captchaVerifier *captcha.Verifier, mcpHandler http.Handler, rateSettings config.RateLimitConfig, logger *slog.Logger, distDir string, cookieSecure bool) http.Handler {
+func NewHandler(generator *service.Generator, authService *auth.Service, templateService *templates.Service, captchaVerifier *captcha.Verifier, mcpHandler, pdfHandler http.Handler, rateSettings config.RateLimitConfig, logger *slog.Logger, distDir string, cookieSecure bool) http.Handler {
 	handler := &Handler{
 		generator: generator, auth: authService, templates: templateService, captcha: captchaVerifier,
 		limiter: ratelimit.New(20000), rateSettings: rateSettings, logger: logger, distDir: distDir, cookieSecure: cookieSecure,
@@ -58,6 +59,9 @@ func NewHandler(generator *service.Generator, authService *auth.Service, templat
 	mux.HandleFunc("DELETE /api/admin/templates/{id}", handler.requireAdmin(handler.deleteTemplate))
 	mux.HandleFunc("POST /api/resumes", handler.requireUser(handler.limitUser("resumes", rateSettings.PDFPerMinute, time.Minute, handler.createResume)))
 	mux.HandleFunc("POST /api/pdf", handler.requireUser(handler.limitUser("pdf", rateSettings.PDFPerMinute, time.Minute, handler.downloadPDF)))
+	if pdfHandler != nil {
+		mux.Handle("GET "+storage.ResumeFilesPath+"{file}", pdfHandler)
+	}
 	if mcpHandler != nil {
 		mux.Handle("/mcp", mcpHandler)
 	}
