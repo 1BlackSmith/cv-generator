@@ -12,6 +12,7 @@ import (
 	"github.com/1BlackSmith/cv-generator/internal/config"
 	"github.com/1BlackSmith/cv-generator/internal/database"
 	"github.com/1BlackSmith/cv-generator/internal/document"
+	"github.com/1BlackSmith/cv-generator/internal/mcptools"
 	"github.com/1BlackSmith/cv-generator/internal/model"
 	"github.com/1BlackSmith/cv-generator/internal/parser"
 	"github.com/1BlackSmith/cv-generator/internal/pdf"
@@ -30,7 +31,7 @@ type generateInput struct {
 	Locale      string        `json:"locale,omitempty" jsonschema:"Template language: ru or en; inferred when omitted"`
 	CV          *model.Resume `json:"cv,omitempty" jsonschema:"Optional structured resume data"`
 	OutputPath  string        `json:"outputPath,omitempty" jsonschema:"Optional local PDF output path"`
-	TemplateID  string        `json:"templateId,omitempty" jsonschema:"Optional template ID returned by the web API"`
+	TemplateID  string        `json:"templateId,omitempty" jsonschema:"Selected template ID from list_templates when the catalog is configured. Omit to use the default template"`
 }
 
 type generateOutput struct {
@@ -72,14 +73,17 @@ func main() {
 	}
 	generator := service.NewGenerator(documents, pdfPool, store, templateService)
 
-	server := newServer(generator)
+	server := newServer(generator, templateService)
 	if err := server.Run(ctx, &mcp.StdioTransport{}); err != nil {
 		fatal(err)
 	}
 }
 
-func newServer(generator *service.Generator) *mcp.Server {
+func newServer(generator *service.Generator, catalog *templates.Service) *mcp.Server {
 	server := mcp.NewServer(&mcp.Implementation{Name: "folio-cv", Version: "v2.0.0"}, nil)
+	if catalog != nil {
+		mcptools.AddListTemplates(server, catalog.List)
+	}
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "generate_cv", Description: "Generate an A4 CV PDF from unprocessed text or structured data, store it in S3 for 24 hours, and return preview and download links.",
 	}, generateHandler(generator))

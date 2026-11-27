@@ -60,7 +60,7 @@ func main() {
 	}
 	generator := service.NewGenerator(documents, pdfPool, store, templateService)
 	captchaVerifier := captcha.New(settings.Captcha)
-	mcpHandler := remotemcp.New(authService, generator, settings.RateLimit, logger)
+	mcpHandler := remotemcp.New(authService, generator, templateService, settings.RateLimit, logger)
 	server := &http.Server{
 		Addr: settings.Address,
 		Handler: httpapi.NewHandler(

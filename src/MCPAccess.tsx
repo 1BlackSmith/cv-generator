@@ -83,7 +83,7 @@ export function MCPAccess({ onClose }: { onClose: () => void }) {
 URL: ${endpoint}
 Заголовок авторизации: Authorization: Bearer <FOLIO_MCP_TOKEN>
 
-Используй хранилище секретов клиента или переменную окружения FOLIO_MCP_TOKEN. Покажи, где я могу самостоятельно ввести токен при настройке. После ввода проверь, что доступен инструмент generate_cv.`
+Используй хранилище секретов клиента или переменную окружения FOLIO_MCP_TOKEN. Покажи, где я могу самостоятельно ввести токен при настройке. После ввода проверь, что доступны инструменты list_templates и generate_cv.`
 
   return <div className="admin-overlay" role="dialog" aria-modal="true" aria-label="MCP-доступ">
     <div className="mcp-modal">

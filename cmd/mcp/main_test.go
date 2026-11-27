@@ -58,7 +58,7 @@ func TestGenerateCVToolEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := newServer(service.NewGenerator(documents, pool, store))
+	server := newServer(service.NewGenerator(documents, pool, store), nil)
 	clientTransport, serverTransport := mcp.NewInMemoryTransports()
 	serverSession, err := server.Connect(context.Background(), serverTransport, nil)
 	if err != nil {

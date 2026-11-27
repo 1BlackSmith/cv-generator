@@ -11,10 +11,12 @@ import (
 
 	"github.com/1BlackSmith/cv-generator/internal/auth"
 	"github.com/1BlackSmith/cv-generator/internal/config"
+	"github.com/1BlackSmith/cv-generator/internal/mcptools"
 	"github.com/1BlackSmith/cv-generator/internal/model"
 	"github.com/1BlackSmith/cv-generator/internal/parser"
 	"github.com/1BlackSmith/cv-generator/internal/ratelimit"
 	"github.com/1BlackSmith/cv-generator/internal/service"
+	"github.com/1BlackSmith/cv-generator/internal/templates"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -28,7 +30,7 @@ type generateInput struct {
 	Photo      string        `json:"photo,omitempty" jsonschema:"PNG, JPEG, or WebP data URI"`
 	Locale     string        `json:"locale,omitempty" jsonschema:"Template language: ru or en; inferred when omitted"`
 	CV         *model.Resume `json:"cv,omitempty" jsonschema:"Optional structured resume data"`
-	TemplateID string        `json:"templateId,omitempty" jsonschema:"Optional template ID returned by the web API"`
+	TemplateID string        `json:"templateId,omitempty" jsonschema:"Selected template ID from list_templates. Omit to use the default template"`
 }
 
 type generateOutput struct {
@@ -46,10 +48,11 @@ type Handler struct {
 	logger    *slog.Logger
 }
 
-func New(authService *auth.Service, generator *service.Generator, rate config.RateLimitConfig, logger *slog.Logger) http.Handler {
+func New(authService *auth.Service, generator *service.Generator, catalog *templates.Service, rate config.RateLimitConfig, logger *slog.Logger) http.Handler {
 	limiter := ratelimit.New(20000)
 	server := mcp.NewServer(&mcp.Implementation{Name: "folio-cv", Version: "v2.1.0"}, &mcp.ServerOptions{GetSessionID: func() string { return "" }})
 	handler := &Handler{auth: authService, limiter: limiter, rate: rate, logger: logger}
+	mcptools.AddListTemplates(server, catalog.List)
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "generate_cv", Description: "Generate an A4 CV PDF from inline text or structured data and return temporary links.",
 	}, handler.generate(generator))
